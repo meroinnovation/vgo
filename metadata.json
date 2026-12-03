@@ -1,0 +1,6 @@
+{
+  "name": "VGO",
+  "description": "VGO Enterprise IPTV & OTT streaming platform with Live TV, VOD, M3U management, EPG, multi-profile playback, subscriptions, and full admin console.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

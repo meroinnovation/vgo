@@ -1,0 +1,800 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'meroinnovation@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function hasValidTimestampsOnCreate(data) {
+      return data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function hasValidTimestampsOnUpdate(data, prev) {
+      return data.createdAt == prev.createdAt &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    // Validation Helpers
+    function isValidUserAccount(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.displayName, 1, 120) &&
+             isBoundedString(data.email, 3, 200) &&
+             isBoundedString(data.role, 2, 40) &&
+             (!('subscriptionTier' in data) || isBoundedString(data.subscriptionTier, 1, 60)) &&
+             (!('subscriptionStatus' in data) || isBoundedString(data.subscriptionStatus, 1, 40)) &&
+             (!('subscriptionExpiresAtMs' in data) || data.subscriptionExpiresAtMs is int) &&
+             (!('maxDevices' in data) || (data.maxDevices is int && data.maxDevices >= 1 && data.maxDevices <= 50)) &&
+             (!('concurrentLimit' in data) || (data.concurrentLimit is int && data.concurrentLimit >= 1 && data.concurrentLimit <= 20)) &&
+             (!('parentalPinHash' in data) || isBoundedString(data.parentalPinHash, 0, 128)) &&
+             (!('preferredLanguage' in data) || isBoundedString(data.preferredLanguage, 2, 20)) &&
+             (!('blocked' in data) || data.blocked is bool) &&
+             (!('backendApiUrl' in data) || isBoundedString(data.backendApiUrl, 0, 500)) &&
+             (!('whiteLabelAppName' in data) || isBoundedString(data.whiteLabelAppName, 1, 60)) &&
+             (!('whiteLabelAccentHex' in data) || isBoundedString(data.whiteLabelAccentHex, 4, 16)) &&
+             (!('maintenanceMode' in data) || data.maintenanceMode is bool) &&
+             (!('seeded' in data) || data.seeded is bool);
+    }
+
+    function isValidChannel(data) {
+      return isBoundedString(data.name, 1, 120) &&
+             data.channelNumber is int && data.channelNumber >= 0 && data.channelNumber <= 99999 &&
+             isBoundedString(data.categoryName, 1, 80) &&
+             isBoundedString(data.m3u8Url, 0, 1000) &&
+             (!('logoUrl' in data) || isBoundedString(data.logoUrl, 0, 1000)) &&
+             (!('bannerUrl' in data) || isBoundedString(data.bannerUrl, 0, 1000)) &&
+             (!('description' in data) || isBoundedString(data.description, 0, 1000)) &&
+             (!('categoryId' in data) || isBoundedString(data.categoryId, 0, 128)) &&
+             (!('m3uUrl' in data) || isBoundedString(data.m3uUrl, 0, 1000)) &&
+             (!('backupUrls' in data) || isBoundedStringList(data.backupUrls, 10)) &&
+             (!('previousUrls' in data) || isBoundedStringList(data.previousUrls, 10)) &&
+             (!('epgId' in data) || isBoundedString(data.epgId, 0, 128)) &&
+             (!('quality' in data) || data.quality in ['SD', 'HD', 'FHD', '4K']) &&
+             (!('country' in data) || isBoundedString(data.country, 0, 80)) &&
+             (!('language' in data) || isBoundedString(data.language, 0, 60)) &&
+             (!('sortOrder' in data) || data.sortOrder is int) &&
+             (!('enabled' in data) || data.enabled is bool) &&
+             (!('maintenance' in data) || data.maintenance is bool) &&
+             (!('visible' in data) || data.visible is bool) &&
+             (!('pinned' in data) || data.pinned is bool) &&
+             (!('featured' in data) || data.featured is bool) &&
+             (!('catchUpEnabled' in data) || data.catchUpEnabled is bool) &&
+             (!('catchUpHours' in data) || data.catchUpHours is int) &&
+             (!('serverId' in data) || isBoundedString(data.serverId, 0, 128)) &&
+             (!('packageTier' in data) || isBoundedString(data.packageTier, 1, 40)) &&
+             (!('ageRating' in data) || isBoundedString(data.ageRating, 1, 20)) &&
+             (!('locked' in data) || data.locked is bool) &&
+             (!('healthStatus' in data) || data.healthStatus in ['ONLINE', 'DEGRADED', 'OFFLINE', 'UNKNOWN']) &&
+             (!('lastLatencyMs' in data) || data.lastLatencyMs is int) &&
+             (!('lastError' in data) || isBoundedString(data.lastError, 0, 400)) &&
+             (!('viewCount' in data) || data.viewCount is int) &&
+             (!('scheduledPublishAtMs' in data) || data.scheduledPublishAtMs is int) &&
+             (!('expiresAtMs' in data) || data.expiresAtMs is int);
+    }
+
+    function isValidCategory(data) {
+      return isBoundedString(data.name, 1, 80) &&
+             data.type in ['LIVE', 'VOD', 'EPG'] &&
+             (!('sortOrder' in data) || data.sortOrder is int) &&
+             (!('enabled' in data) || data.enabled is bool) &&
+             (!('locked' in data) || data.locked is bool) &&
+             (!('iconName' in data) || isBoundedString(data.iconName, 0, 60));
+    }
+
+    function isValidPlaylist(data) {
+      return isBoundedString(data.name, 1, 120) &&
+             data.sourceType in ['URL', 'FILE', 'MANUAL'] &&
+             data.status in ['SYNCED', 'SYNCING', 'ERROR'] &&
+             (!('sourceUrl' in data) || isBoundedString(data.sourceUrl, 0, 1000)) &&
+             (!('channelCount' in data) || data.channelCount is int) &&
+             (!('duplicateCount' in data) || data.duplicateCount is int) &&
+             (!('autoSync' in data) || data.autoSync is bool) &&
+             (!('syncIntervalHours' in data) || data.syncIntervalHours is int) &&
+             (!('lastError' in data) || isBoundedString(data.lastError, 0, 400)) &&
+             (!('lastSyncedAtMs' in data) || data.lastSyncedAtMs is int);
+    }
+
+    function isValidVod(data) {
+      return isBoundedString(data.title, 1, 160) &&
+             data.type in ['MOVIE', 'SERIES', 'DOCUMENTARY', 'SHOW'] &&
+             isBoundedString(data.genre, 1, 80) &&
+             (!('localizedTitle' in data) || isBoundedString(data.localizedTitle, 0, 160)) &&
+             (!('posterUrl' in data) || isBoundedString(data.posterUrl, 0, 1000)) &&
+             (!('backdropUrl' in data) || isBoundedString(data.backdropUrl, 0, 1000)) &&
+             (!('description' in data) || isBoundedString(data.description, 0, 2000)) &&
+             (!('localizedDescription' in data) || isBoundedString(data.localizedDescription, 0, 2000)) &&
+             (!('releaseYear' in data) || data.releaseYear is int) &&
+             (!('durationMinutes' in data) || data.durationMinutes is int) &&
+             (!('rating' in data) || data.rating is number) &&
+             (!('ageRating' in data) || isBoundedString(data.ageRating, 1, 20)) &&
+             (!('cast' in data) || isBoundedString(data.cast, 0, 500)) &&
+             (!('director' in data) || isBoundedString(data.director, 0, 160)) &&
+             (!('streamUrl' in data) || isBoundedString(data.streamUrl, 0, 1000)) &&
+             (!('backupStreamUrl' in data) || isBoundedString(data.backupStreamUrl, 0, 1000)) &&
+             (!('trailerUrl' in data) || isBoundedString(data.trailerUrl, 0, 1000)) &&
+             (!('qualityOptions' in data) || isBoundedStringList(data.qualityOptions, 6)) &&
+             (!('audioLanguages' in data) || isBoundedStringList(data.audioLanguages, 10)) &&
+             (!('subtitleLanguages' in data) || isBoundedStringList(data.subtitleLanguages, 10)) &&
+             (!('subtitleUrl' in data) || isBoundedString(data.subtitleUrl, 0, 1000)) &&
+             (!('collectionName' in data) || isBoundedString(data.collectionName, 0, 120)) &&
+             (!('featured' in data) || data.featured is bool) &&
+             (!('trending' in data) || data.trending is bool) &&
+             (!('topTenRank' in data) || data.topTenRank is int) &&
+             (!('published' in data) || data.published is bool) &&
+             (!('locked' in data) || data.locked is bool) &&
+             (!('serverId' in data) || isBoundedString(data.serverId, 0, 128)) &&
+             (!('packageTier' in data) || isBoundedString(data.packageTier, 1, 40)) &&
+             (!('seasonCount' in data) || data.seasonCount is int) &&
+             (!('scheduledPublishAtMs' in data) || data.scheduledPublishAtMs is int) &&
+             (!('expiresAtMs' in data) || data.expiresAtMs is int) &&
+             (!('viewCount' in data) || data.viewCount is int);
+    }
+
+    function isValidEpisode(data) {
+      return isBoundedString(data.seriesId, 1, 128) &&
+             data.seasonNumber is int && data.seasonNumber >= 1 &&
+             data.episodeNumber is int && data.episodeNumber >= 1 &&
+             isBoundedString(data.title, 1, 160) &&
+             isBoundedString(data.streamUrl, 1, 1000) &&
+             (!('description' in data) || isBoundedString(data.description, 0, 1000)) &&
+             (!('thumbnailUrl' in data) || isBoundedString(data.thumbnailUrl, 0, 1000)) &&
+             (!('durationMinutes' in data) || data.durationMinutes is int) &&
+             (!('audioLanguage' in data) || isBoundedString(data.audioLanguage, 0, 60)) &&
+             (!('subtitleUrl' in data) || isBoundedString(data.subtitleUrl, 0, 1000));
+    }
+
+    function isValidEpg(data) {
+      return isBoundedString(data.channelEpgId, 1, 128) &&
+             isBoundedString(data.title, 1, 200) &&
+             data.startTimeMs is int &&
+             data.endTimeMs is int &&
+             (!('channelName' in data) || isBoundedString(data.channelName, 0, 120)) &&
+             (!('description' in data) || isBoundedString(data.description, 0, 1000)) &&
+             (!('category' in data) || isBoundedString(data.category, 0, 80)) &&
+             (!('catchUpAvailable' in data) || data.catchUpAvailable is bool) &&
+             (!('timezoneOffset' in data) || isBoundedString(data.timezoneOffset, 0, 32)) &&
+             (!('sourceName' in data) || isBoundedString(data.sourceName, 0, 80));
+    }
+
+    function isValidProfile(data) {
+      return isBoundedString(data.name, 1, 60) &&
+             data.kidsProfile is bool &&
+             (!('avatarColorHex' in data) || isBoundedString(data.avatarColorHex, 4, 16)) &&
+             (!('maxAgeRating' in data) || isBoundedString(data.maxAgeRating, 1, 20)) &&
+             (!('pinProtected' in data) || data.pinProtected is bool) &&
+             (!('preferredLanguage' in data) || isBoundedString(data.preferredLanguage, 2, 20));
+    }
+
+    function isValidDevice(data) {
+      return isBoundedString(data.deviceName, 1, 120) &&
+             data.deviceType in ['ANDROID_TV', 'GOOGLE_TV', 'ANDROID_MOBILE', 'ANDROID_TABLET', 'WEB_BROWSER'] &&
+             data.activated is bool &&
+             (!('activationCode' in data) || isBoundedString(data.activationCode, 0, 24)) &&
+             (!('ipAddress' in data) || isBoundedString(data.ipAddress, 0, 64)) &&
+             (!('appVersion' in data) || isBoundedString(data.appVersion, 0, 32)) &&
+             (!('lastActiveAtMs' in data) || data.lastActiveAtMs is int);
+    }
+
+    function isValidWatchHistory(data) {
+      return isBoundedString(data.contentId, 1, 128) &&
+             data.contentType in ['LIVE', 'MOVIE', 'EPISODE'] &&
+             isBoundedString(data.title, 1, 200) &&
+             isBoundedString(data.streamUrl, 1, 1000) &&
+             (!('profileId' in data) || isBoundedString(data.profileId, 0, 128)) &&
+             (!('subtitle' in data) || isBoundedString(data.subtitle, 0, 200)) &&
+             (!('posterUrl' in data) || isBoundedString(data.posterUrl, 0, 1000)) &&
+             (!('positionMs' in data) || data.positionMs is int) &&
+             (!('durationMs' in data) || data.durationMs is int) &&
+             (!('channelNumber' in data) || data.channelNumber is int);
+    }
+
+    function isValidFavorite(data) {
+      return isBoundedString(data.itemId, 1, 128) &&
+             data.itemType in ['LIVE', 'MOVIE', 'SERIES'] &&
+             isBoundedString(data.title, 1, 200) &&
+             (!('profileId' in data) || isBoundedString(data.profileId, 0, 128)) &&
+             (!('imageUrl' in data) || isBoundedString(data.imageUrl, 0, 1000)) &&
+             (!('pinnedOrder' in data) || data.pinnedOrder is int);
+    }
+
+    function isValidServer(data) {
+      return isBoundedString(data.name, 1, 100) &&
+             isBoundedString(data.baseUrl, 1, 500) &&
+             data.status in ['ONLINE', 'DEGRADED', 'MAINTENANCE', 'OFFLINE'] &&
+             (!('region' in data) || isBoundedString(data.region, 0, 80)) &&
+             (!('priority' in data) || data.priority is int) &&
+             (!('backupServerId' in data) || isBoundedString(data.backupServerId, 0, 128)) &&
+             (!('maintenance' in data) || data.maintenance is bool) &&
+             (!('latencyMs' in data) || data.latencyMs is int) &&
+             (!('uptimePercent' in data) || data.uptimePercent is number) &&
+             (!('storageUsedGb' in data) || data.storageUsedGb is number) &&
+             (!('storageTotalGb' in data) || data.storageTotalGb is number) &&
+             (!('activeStreams' in data) || data.activeStreams is int) &&
+             (!('maxStreams' in data) || data.maxStreams is int);
+    }
+
+    function isValidHomepageSection(data) {
+      return isBoundedString(data.title, 1, 100) &&
+             data.sectionType in ['HERO', 'APPS', 'CONTINUE_WATCHING', 'LIVE_CHANNELS', 'VOD_MOVIES', 'VOD_SERIES', 'PROMO_BANNER'] &&
+             data.sortOrder is int &&
+             data.enabled is bool &&
+             (!('categoryFilter' in data) || isBoundedString(data.categoryFilter, 0, 80)) &&
+             (!('backgroundHex' in data) || isBoundedString(data.backgroundHex, 0, 16)) &&
+             (!('bannerImageUrl' in data) || isBoundedString(data.bannerImageUrl, 0, 1000)) &&
+             (!('campaignSchedule' in data) || isBoundedString(data.campaignSchedule, 0, 120));
+    }
+
+    function isValidPackage(data) {
+      return isBoundedString(data.name, 1, 100) &&
+             data.durationDays is int && data.durationDays >= 1 &&
+             data.planCode in ['TRIAL', 'MONTHLY', 'QUARTERLY', 'HALF_YEAR', 'YEARLY', 'CUSTOM'] &&
+             data.priceUsd is number && data.priceUsd >= 0 &&
+             (!('maxDevices' in data) || data.maxDevices is int) &&
+             (!('concurrentStreams' in data) || data.concurrentStreams is int) &&
+             (!('includesVod' in data) || data.includesVod is bool) &&
+             (!('includes4k' in data) || data.includes4k is bool) &&
+             (!('includesCatchUp' in data) || data.includesCatchUp is bool) &&
+             (!('active' in data) || data.active is bool) &&
+             (!('description' in data) || isBoundedString(data.description, 0, 400));
+    }
+
+    function isValidSubscription(data) {
+      return isBoundedString(data.packageId, 1, 128) &&
+             isBoundedString(data.packageName, 1, 100) &&
+             data.amountUsd is number && data.amountUsd >= 0 &&
+             data.paymentStatus in ['PAID', 'PENDING', 'REFUNDED', 'FAILED'] &&
+             (!('discountUsd' in data) || data.discountUsd is number) &&
+             (!('couponCode' in data) || isBoundedString(data.couponCode, 0, 40)) &&
+             (!('paymentMethod' in data) || isBoundedString(data.paymentMethod, 0, 40)) &&
+             (!('invoiceNumber' in data) || isBoundedString(data.invoiceNumber, 0, 60)) &&
+             (!('startsAtMs' in data) || data.startsAtMs is int) &&
+             (!('expiresAtMs' in data) || data.expiresAtMs is int);
+    }
+
+    function isValidCoupon(data) {
+      return isBoundedString(data.code, 2, 40) &&
+             data.discountType in ['PERCENT', 'FIXED'] &&
+             data.discountValue is number && data.discountValue >= 0 &&
+             (!('maxUses' in data) || data.maxUses is int) &&
+             (!('usedCount' in data) || data.usedCount is int) &&
+             (!('active' in data) || data.active is bool) &&
+             (!('expiresAtMs' in data) || data.expiresAtMs is int) &&
+             (!('campaignName' in data) || isBoundedString(data.campaignName, 0, 120));
+    }
+
+    function isValidResellerCustomer(data) {
+      return isBoundedString(data.fullName, 1, 120) &&
+             isBoundedString(data.packageName, 1, 100) &&
+             data.status in ['ACTIVE', 'EXPIRED', 'BLOCKED'] &&
+             (!('email' in data) || isBoundedString(data.email, 0, 200)) &&
+             (!('phone' in data) || isBoundedString(data.phone, 0, 40)) &&
+             (!('commissionUsd' in data) || data.commissionUsd is number) &&
+             (!('saleAmountUsd' in data) || data.saleAmountUsd is number) &&
+             (!('expiresAtMs' in data) || data.expiresAtMs is int) &&
+             (!('maxDevices' in data) || data.maxDevices is int);
+    }
+
+    function isValidNotification(data) {
+      return isBoundedString(data.title, 1, 140) &&
+             isBoundedString(data.body, 1, 500) &&
+             data.type in ['NEW_MOVIE', 'NEW_CHANNEL', 'EXPIRY', 'MAINTENANCE', 'BROADCAST'] &&
+             (!('targetGroup' in data) || isBoundedString(data.targetGroup, 0, 60)) &&
+             (!('scheduledAtMs' in data) || data.scheduledAtMs is int) &&
+             (!('read' in data) || data.read is bool);
+    }
+
+    function isValidSupportTicket(data) {
+      return isBoundedString(data.subject, 1, 160) &&
+             data.priority in ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] &&
+             data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] &&
+             isBoundedString(data.message, 1, 2000) &&
+             (!('category' in data) || isBoundedString(data.category, 0, 60)) &&
+             (!('adminReply' in data) || isBoundedString(data.adminReply, 0, 2000));
+    }
+
+    function isValidAuditLog(data) {
+      return isBoundedString(data.actorEmail, 1, 200) &&
+             isBoundedString(data.action, 1, 200) &&
+             data.severity in ['INFO', 'WARN', 'SECURITY'] &&
+             (!('actorRole' in data) || isBoundedString(data.actorRole, 0, 60)) &&
+             (!('target' in data) || isBoundedString(data.target, 0, 200));
+    }
+
+    // Admins collection (only readable by self or existing admin; managed by admin)
+    match /admins/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Primary user account document
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+                       (isOwner(userId) || isAdmin()) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'role', 'subscriptionTier', 'subscriptionStatus',
+                         'subscriptionExpiresAtMs', 'maxDevices', 'concurrentLimit', 'parentalPinHash',
+                         'preferredLanguage', 'blocked', 'backendApiUrl', 'whiteLabelAppName',
+                         'whiteLabelAccentHex', 'maintenanceMode', 'seeded', 'createdAt', 'updatedAt'
+                       ]) &&
+                       (incoming().role == 'SUBSCRIBER' || isAdmin()) &&
+                       (!('blocked' in incoming()) || incoming().blocked == false || isAdmin()) &&
+                       hasValidTimestampsOnCreate(incoming()) &&
+                       isValidUserAccount(incoming());
+
+      allow update: if isValidId(userId) &&
+                       (isOwner(userId) || isAdmin()) &&
+                       incoming().userId == existing().userId &&
+                       hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                       isValidUserAccount(incoming()) &&
+                       ((incoming().role == existing().role &&
+                         ((!('blocked' in incoming()) && !('blocked' in existing())) ||
+                          (('blocked' in incoming()) && ('blocked' in existing()) && incoming().blocked == existing().blocked) ||
+                          (!('blocked' in existing()) && incoming().blocked == false))) || isAdmin()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'role', 'subscriptionTier', 'subscriptionStatus',
+                         'subscriptionExpiresAtMs', 'maxDevices', 'concurrentLimit', 'parentalPinHash',
+                         'preferredLanguage', 'blocked', 'backendApiUrl', 'whiteLabelAppName',
+                         'whiteLabelAccentHex', 'maintenanceMode', 'seeded', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // User-owned subcollections (strictly isolated by userId path wildcard or Admin)
+      match /channels/{channelId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(channelId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(channelId) &&
+                         incoming().keys().hasAll(['name', 'channelNumber', 'categoryName', 'm3u8Url', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'name', 'channelNumber', 'logoUrl', 'bannerUrl', 'description', 'categoryId',
+                           'categoryName', 'm3uUrl', 'm3u8Url', 'backupUrls', 'previousUrls', 'epgId',
+                           'quality', 'country', 'language', 'sortOrder', 'enabled', 'maintenance',
+                           'visible', 'pinned', 'featured', 'catchUpEnabled', 'catchUpHours', 'serverId',
+                           'packageTier', 'ageRating', 'locked', 'healthStatus', 'lastLatencyMs',
+                           'lastError', 'viewCount', 'scheduledPublishAtMs', 'expiresAtMs', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidChannel(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(channelId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidChannel(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'channelNumber', 'logoUrl', 'bannerUrl', 'description', 'categoryId',
+                           'categoryName', 'm3uUrl', 'm3u8Url', 'backupUrls', 'previousUrls', 'epgId',
+                           'quality', 'country', 'language', 'sortOrder', 'enabled', 'maintenance',
+                           'visible', 'pinned', 'featured', 'catchUpEnabled', 'catchUpHours', 'serverId',
+                           'packageTier', 'ageRating', 'locked', 'healthStatus', 'lastLatencyMs',
+                           'lastError', 'viewCount', 'scheduledPublishAtMs', 'expiresAtMs', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(channelId);
+      }
+
+      match /categories/{categoryId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(categoryId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(categoryId) &&
+                         incoming().keys().hasAll(['name', 'type', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'type', 'sortOrder', 'enabled', 'locked', 'iconName', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidCategory(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(categoryId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidCategory(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'sortOrder', 'enabled', 'locked', 'iconName', 'updatedAt']);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(categoryId);
+      }
+
+      match /playlists/{playlistId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(playlistId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(playlistId) &&
+                         incoming().keys().hasAll(['name', 'sourceType', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'name', 'sourceType', 'sourceUrl', 'channelCount', 'duplicateCount',
+                           'autoSync', 'syncIntervalHours', 'status', 'lastError', 'lastSyncedAtMs',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidPlaylist(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(playlistId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidPlaylist(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'sourceType', 'sourceUrl', 'channelCount', 'duplicateCount',
+                           'autoSync', 'syncIntervalHours', 'status', 'lastError', 'lastSyncedAtMs', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(playlistId);
+      }
+
+      match /vod/{vodId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(vodId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(vodId) &&
+                         incoming().keys().hasAll(['title', 'type', 'genre', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'title', 'localizedTitle', 'type', 'posterUrl', 'backdropUrl', 'description',
+                           'localizedDescription', 'genre', 'releaseYear', 'durationMinutes', 'rating',
+                           'ageRating', 'cast', 'director', 'streamUrl', 'backupStreamUrl', 'trailerUrl',
+                           'qualityOptions', 'audioLanguages', 'subtitleLanguages', 'subtitleUrl',
+                           'collectionName', 'featured', 'trending', 'topTenRank', 'published', 'locked',
+                           'serverId', 'packageTier', 'seasonCount', 'scheduledPublishAtMs',
+                           'expiresAtMs', 'viewCount', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidVod(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(vodId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidVod(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'localizedTitle', 'type', 'posterUrl', 'backdropUrl', 'description',
+                           'localizedDescription', 'genre', 'releaseYear', 'durationMinutes', 'rating',
+                           'ageRating', 'cast', 'director', 'streamUrl', 'backupStreamUrl', 'trailerUrl',
+                           'qualityOptions', 'audioLanguages', 'subtitleLanguages', 'subtitleUrl',
+                           'collectionName', 'featured', 'trending', 'topTenRank', 'published', 'locked',
+                           'serverId', 'packageTier', 'seasonCount', 'scheduledPublishAtMs',
+                           'expiresAtMs', 'viewCount', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(vodId);
+      }
+
+      match /episodes/{episodeId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(episodeId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(episodeId) &&
+                         incoming().keys().hasAll(['seriesId', 'seasonNumber', 'episodeNumber', 'title', 'streamUrl', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'seriesId', 'seasonNumber', 'episodeNumber', 'title', 'description',
+                           'thumbnailUrl', 'streamUrl', 'durationMinutes', 'audioLanguage',
+                           'subtitleUrl', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidEpisode(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(episodeId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidEpisode(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'seriesId', 'seasonNumber', 'episodeNumber', 'title', 'description',
+                           'thumbnailUrl', 'streamUrl', 'durationMinutes', 'audioLanguage',
+                           'subtitleUrl', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(episodeId);
+      }
+
+      match /epg/{epgId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(epgId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(epgId) &&
+                         incoming().keys().hasAll(['channelEpgId', 'title', 'startTimeMs', 'endTimeMs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'channelEpgId', 'channelName', 'title', 'description', 'category',
+                           'startTimeMs', 'endTimeMs', 'catchUpAvailable', 'timezoneOffset',
+                           'sourceName', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidEpg(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(epgId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidEpg(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'channelEpgId', 'channelName', 'title', 'description', 'category',
+                           'startTimeMs', 'endTimeMs', 'catchUpAvailable', 'timezoneOffset',
+                           'sourceName', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(epgId);
+      }
+
+      match /profiles/{profileId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(profileId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(profileId) &&
+                         incoming().keys().hasAll(['name', 'kidsProfile', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'name', 'avatarColorHex', 'kidsProfile', 'maxAgeRating',
+                           'pinProtected', 'preferredLanguage', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidProfile(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(profileId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidProfile(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'avatarColorHex', 'kidsProfile', 'maxAgeRating',
+                           'pinProtected', 'preferredLanguage', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(profileId);
+      }
+
+      match /devices/{deviceId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(deviceId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(deviceId) &&
+                         incoming().keys().hasAll(['deviceName', 'deviceType', 'activated', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'deviceName', 'deviceType', 'activationCode', 'activated',
+                           'ipAddress', 'appVersion', 'lastActiveAtMs', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidDevice(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(deviceId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidDevice(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'deviceName', 'deviceType', 'activationCode', 'activated',
+                           'ipAddress', 'appVersion', 'lastActiveAtMs', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(deviceId);
+      }
+
+      match /watch_history/{historyId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(historyId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(historyId) &&
+                         incoming().keys().hasAll(['contentId', 'contentType', 'title', 'streamUrl', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'profileId', 'contentId', 'contentType', 'title', 'subtitle',
+                           'posterUrl', 'streamUrl', 'positionMs', 'durationMs',
+                           'channelNumber', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidWatchHistory(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(historyId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidWatchHistory(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'profileId', 'contentId', 'contentType', 'title', 'subtitle',
+                           'posterUrl', 'streamUrl', 'positionMs', 'durationMs',
+                           'channelNumber', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(historyId);
+      }
+
+      match /favorites/{favId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(favId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(favId) &&
+                         incoming().keys().hasAll(['itemId', 'itemType', 'title', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'profileId', 'itemId', 'itemType', 'title', 'imageUrl',
+                           'pinnedOrder', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidFavorite(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(favId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidFavorite(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'profileId', 'itemId', 'itemType', 'title', 'imageUrl',
+                           'pinnedOrder', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(favId);
+      }
+
+      match /servers/{serverId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(serverId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(serverId) &&
+                         incoming().keys().hasAll(['name', 'baseUrl', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'name', 'baseUrl', 'region', 'priority', 'backupServerId', 'status',
+                           'maintenance', 'latencyMs', 'uptimePercent', 'storageUsedGb',
+                           'storageTotalGb', 'activeStreams', 'maxStreams', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidServer(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(serverId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidServer(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'baseUrl', 'region', 'priority', 'backupServerId', 'status',
+                           'maintenance', 'latencyMs', 'uptimePercent', 'storageUsedGb',
+                           'storageTotalGb', 'activeStreams', 'maxStreams', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(serverId);
+      }
+
+      match /homepage_sections/{sectionId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(sectionId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(sectionId) &&
+                         incoming().keys().hasAll(['title', 'sectionType', 'sortOrder', 'enabled', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'title', 'sectionType', 'categoryFilter', 'sortOrder', 'enabled',
+                           'backgroundHex', 'bannerImageUrl', 'campaignSchedule', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidHomepageSection(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(sectionId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidHomepageSection(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'sectionType', 'categoryFilter', 'sortOrder', 'enabled',
+                           'backgroundHex', 'bannerImageUrl', 'campaignSchedule', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(sectionId);
+      }
+
+      match /packages/{packageId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(packageId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(packageId) &&
+                         incoming().keys().hasAll(['name', 'durationDays', 'planCode', 'priceUsd', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'name', 'durationDays', 'planCode', 'priceUsd', 'maxDevices',
+                           'concurrentStreams', 'includesVod', 'includes4k', 'includesCatchUp',
+                           'active', 'description', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidPackage(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(packageId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidPackage(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'durationDays', 'planCode', 'priceUsd', 'maxDevices',
+                           'concurrentStreams', 'includesVod', 'includes4k', 'includesCatchUp',
+                           'active', 'description', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(packageId);
+      }
+
+      match /subscriptions/{subId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(subId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(subId) &&
+                         incoming().keys().hasAll(['packageId', 'packageName', 'amountUsd', 'paymentStatus', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'packageId', 'packageName', 'amountUsd', 'discountUsd', 'couponCode',
+                           'paymentMethod', 'paymentStatus', 'invoiceNumber', 'startsAtMs',
+                           'expiresAtMs', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidSubscription(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(subId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidSubscription(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'paymentStatus', 'invoiceNumber', 'expiresAtMs', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(subId);
+      }
+
+      match /coupons/{couponId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(couponId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(couponId) &&
+                         incoming().keys().hasAll(['code', 'discountType', 'discountValue', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'code', 'discountType', 'discountValue', 'maxUses', 'usedCount',
+                           'active', 'expiresAtMs', 'campaignName', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidCoupon(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(couponId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidCoupon(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'code', 'discountType', 'discountValue', 'maxUses', 'usedCount',
+                           'active', 'expiresAtMs', 'campaignName', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(couponId);
+      }
+
+      match /reseller_customers/{customerId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(customerId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(customerId) &&
+                         incoming().keys().hasAll(['fullName', 'packageName', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'fullName', 'email', 'phone', 'packageName', 'status', 'commissionUsd',
+                           'saleAmountUsd', 'expiresAtMs', 'maxDevices', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidResellerCustomer(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(customerId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidResellerCustomer(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'fullName', 'email', 'phone', 'packageName', 'status', 'commissionUsd',
+                           'saleAmountUsd', 'expiresAtMs', 'maxDevices', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(customerId);
+      }
+
+      match /notifications/{notifId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(notifId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(notifId) &&
+                         incoming().keys().hasAll(['title', 'body', 'type', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'title', 'body', 'type', 'targetGroup', 'scheduledAtMs', 'read',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidNotification(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(notifId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidNotification(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'body', 'type', 'targetGroup', 'scheduledAtMs', 'read', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(notifId);
+      }
+
+      match /support_tickets/{ticketId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(ticketId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(ticketId) &&
+                         incoming().keys().hasAll(['subject', 'priority', 'status', 'message', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'subject', 'category', 'priority', 'status', 'message', 'adminReply',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidSupportTicket(incoming());
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(ticketId) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         isValidSupportTicket(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'priority', 'status', 'adminReply', 'updatedAt'
+                         ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(ticketId);
+      }
+
+      match /audit_logs/{logId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(logId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(logId) &&
+                         incoming().keys().hasAll(['actorEmail', 'action', 'severity', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'actorEmail', 'actorRole', 'action', 'target', 'severity',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidAuditLog(incoming());
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(logId);
+      }
+    }
+  }
+}

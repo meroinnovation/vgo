@@ -1,0 +1,525 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator grant document.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Primary subscriber or admin account configuration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string" },
+        "subscriptionTier": { "type": "string" },
+        "subscriptionStatus": { "type": "string" },
+        "subscriptionExpiresAtMs": { "type": "integer" },
+        "maxDevices": { "type": "integer" },
+        "concurrentLimit": { "type": "integer" },
+        "parentalPinHash": { "type": "string" },
+        "preferredLanguage": { "type": "string" },
+        "blocked": { "type": "boolean" },
+        "backendApiUrl": { "type": "string" },
+        "whiteLabelAppName": { "type": "string" },
+        "whiteLabelAccentHex": { "type": "string" },
+        "maintenanceMode": { "type": "boolean" },
+        "seeded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "Channel": {
+      "title": "Channel",
+      "description": "Individual Live TV channel with dedicated M3U/M3U8 and backup URLs.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "channelNumber": { "type": "integer" },
+        "logoUrl": { "type": "string" },
+        "bannerUrl": { "type": "string" },
+        "description": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "m3uUrl": { "type": "string" },
+        "m3u8Url": { "type": "string" },
+        "backupUrls": { "type": "array" },
+        "previousUrls": { "type": "array" },
+        "epgId": { "type": "string" },
+        "quality": { "type": "string" },
+        "country": { "type": "string" },
+        "language": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "maintenance": { "type": "boolean" },
+        "visible": { "type": "boolean" },
+        "pinned": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "catchUpEnabled": { "type": "boolean" },
+        "catchUpHours": { "type": "integer" },
+        "serverId": { "type": "string" },
+        "packageTier": { "type": "string" },
+        "ageRating": { "type": "string" },
+        "locked": { "type": "boolean" },
+        "healthStatus": { "type": "string" },
+        "lastLatencyMs": { "type": "integer" },
+        "lastError": { "type": "string" },
+        "viewCount": { "type": "integer" },
+        "scheduledPublishAtMs": { "type": "integer" },
+        "expiresAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "channelNumber", "categoryName", "m3u8Url", "createdAt", "updatedAt"]
+    },
+    "ChannelCategory": {
+      "title": "ChannelCategory",
+      "description": "Category grouping for channels, VOD, or EPG.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "iconName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "type", "createdAt", "updatedAt"]
+    },
+    "M3uPlaylist": {
+      "title": "M3uPlaylist",
+      "description": "Imported M3U playlist metadata and sync schedule.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "sourceType": { "type": "string" },
+        "sourceUrl": { "type": "string" },
+        "channelCount": { "type": "integer" },
+        "duplicateCount": { "type": "integer" },
+        "autoSync": { "type": "boolean" },
+        "syncIntervalHours": { "type": "integer" },
+        "status": { "type": "string" },
+        "lastError": { "type": "string" },
+        "lastSyncedAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "sourceType", "status", "createdAt", "updatedAt"]
+    },
+    "VodItem": {
+      "title": "VodItem",
+      "description": "Movie, TV Series, Documentary, or Show entry.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "localizedTitle": { "type": "string" },
+        "type": { "type": "string" },
+        "posterUrl": { "type": "string" },
+        "backdropUrl": { "type": "string" },
+        "description": { "type": "string" },
+        "localizedDescription": { "type": "string" },
+        "genre": { "type": "string" },
+        "releaseYear": { "type": "integer" },
+        "durationMinutes": { "type": "integer" },
+        "rating": { "type": "number" },
+        "ageRating": { "type": "string" },
+        "cast": { "type": "string" },
+        "director": { "type": "string" },
+        "streamUrl": { "type": "string" },
+        "backupStreamUrl": { "type": "string" },
+        "trailerUrl": { "type": "string" },
+        "qualityOptions": { "type": "array" },
+        "audioLanguages": { "type": "array" },
+        "subtitleLanguages": { "type": "array" },
+        "subtitleUrl": { "type": "string" },
+        "collectionName": { "type": "string" },
+        "featured": { "type": "boolean" },
+        "trending": { "type": "boolean" },
+        "topTenRank": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "serverId": { "type": "string" },
+        "packageTier": { "type": "string" },
+        "seasonCount": { "type": "integer" },
+        "scheduledPublishAtMs": { "type": "integer" },
+        "expiresAtMs": { "type": "integer" },
+        "viewCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "type", "genre", "createdAt", "updatedAt"]
+    },
+    "EpisodeItem": {
+      "title": "EpisodeItem",
+      "description": "TV Series season episode item.",
+      "type": "object",
+      "properties": {
+        "seriesId": { "type": "string" },
+        "seasonNumber": { "type": "integer" },
+        "episodeNumber": { "type": "integer" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "streamUrl": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "audioLanguage": { "type": "string" },
+        "subtitleUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seriesId", "seasonNumber", "episodeNumber", "title", "streamUrl", "createdAt", "updatedAt"]
+    },
+    "EpgProgram": {
+      "title": "EpgProgram",
+      "description": "Electronic Program Guide schedule slot.",
+      "type": "object",
+      "properties": {
+        "channelEpgId": { "type": "string" },
+        "channelName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "startTimeMs": { "type": "integer" },
+        "endTimeMs": { "type": "integer" },
+        "catchUpAvailable": { "type": "boolean" },
+        "timezoneOffset": { "type": "string" },
+        "sourceName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channelEpgId", "title", "startTimeMs", "endTimeMs", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Viewer profile under an account.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "avatarColorHex": { "type": "string" },
+        "kidsProfile": { "type": "boolean" },
+        "maxAgeRating": { "type": "string" },
+        "pinProtected": { "type": "boolean" },
+        "preferredLanguage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "kidsProfile", "createdAt", "updatedAt"]
+    },
+    "DeviceRecord": {
+      "title": "DeviceRecord",
+      "description": "Registered TV, mobile, or browser device.",
+      "type": "object",
+      "properties": {
+        "deviceName": { "type": "string" },
+        "deviceType": { "type": "string" },
+        "activationCode": { "type": "string" },
+        "activated": { "type": "boolean" },
+        "ipAddress": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "lastActiveAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deviceName", "deviceType", "activated", "createdAt", "updatedAt"]
+    },
+    "WatchHistoryItem": {
+      "title": "WatchHistoryItem",
+      "description": "Continue watching and playback progress.",
+      "type": "object",
+      "properties": {
+        "profileId": { "type": "string" },
+        "contentId": { "type": "string" },
+        "contentType": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "posterUrl": { "type": "string" },
+        "streamUrl": { "type": "string" },
+        "positionMs": { "type": "integer" },
+        "durationMs": { "type": "integer" },
+        "channelNumber": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["contentId", "contentType", "title", "streamUrl", "createdAt", "updatedAt"]
+    },
+    "FavoriteItem": {
+      "title": "FavoriteItem",
+      "description": "Pinned or favorite channel/VOD item.",
+      "type": "object",
+      "properties": {
+        "profileId": { "type": "string" },
+        "itemId": { "type": "string" },
+        "itemType": { "type": "string" },
+        "title": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "pinnedOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "itemType", "title", "createdAt", "updatedAt"]
+    },
+    "MediaServer": {
+      "title": "MediaServer",
+      "description": "Authorized media streaming origin or edge server.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "baseUrl": { "type": "string" },
+        "region": { "type": "string" },
+        "priority": { "type": "integer" },
+        "backupServerId": { "type": "string" },
+        "status": { "type": "string" },
+        "maintenance": { "type": "boolean" },
+        "latencyMs": { "type": "integer" },
+        "uptimePercent": { "type": "number" },
+        "storageUsedGb": { "type": "number" },
+        "storageTotalGb": { "type": "number" },
+        "activeStreams": { "type": "integer" },
+        "maxStreams": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "baseUrl", "status", "createdAt", "updatedAt"]
+    },
+    "HomepageSection": {
+      "title": "HomepageSection",
+      "description": "Dynamic Android TV homepage rail or banner configuration.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "sectionType": { "type": "string" },
+        "categoryFilter": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "backgroundHex": { "type": "string" },
+        "bannerImageUrl": { "type": "string" },
+        "campaignSchedule": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "sectionType", "sortOrder", "enabled", "createdAt", "updatedAt"]
+    },
+    "SubscriptionPackage": {
+      "title": "SubscriptionPackage",
+      "description": "IPTV/OTT subscription tier plan.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "durationDays": { "type": "integer" },
+        "planCode": { "type": "string" },
+        "priceUsd": { "type": "number" },
+        "maxDevices": { "type": "integer" },
+        "concurrentStreams": { "type": "integer" },
+        "includesVod": { "type": "boolean" },
+        "includes4k": { "type": "boolean" },
+        "includesCatchUp": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "durationDays", "planCode", "priceUsd", "createdAt", "updatedAt"]
+    },
+    "SubscriptionRecord": {
+      "title": "SubscriptionRecord",
+      "description": "Payment transaction and active subscription record.",
+      "type": "object",
+      "properties": {
+        "packageId": { "type": "string" },
+        "packageName": { "type": "string" },
+        "amountUsd": { "type": "number" },
+        "discountUsd": { "type": "number" },
+        "couponCode": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "paymentStatus": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "startsAtMs": { "type": "integer" },
+        "expiresAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["packageId", "packageName", "amountUsd", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "CouponCode": {
+      "title": "CouponCode",
+      "description": "Promotional discount coupon or referral code.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "discountType": { "type": "string" },
+        "discountValue": { "type": "number" },
+        "maxUses": { "type": "integer" },
+        "usedCount": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "expiresAtMs": { "type": "integer" },
+        "campaignName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "discountType", "discountValue", "createdAt", "updatedAt"]
+    },
+    "ResellerCustomer": {
+      "title": "ResellerCustomer",
+      "description": "Customer managed by a reseller account.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "packageName": { "type": "string" },
+        "status": { "type": "string" },
+        "commissionUsd": { "type": "number" },
+        "saleAmountUsd": { "type": "number" },
+        "expiresAtMs": { "type": "integer" },
+        "maxDevices": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "packageName", "status", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Platform broadcast, expiry reminder, or content alert.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "type": { "type": "string" },
+        "targetGroup": { "type": "string" },
+        "scheduledAtMs": { "type": "integer" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "type", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support ticket and admin reply thread.",
+      "type": "object",
+      "properties": {
+        "subject": { "type": "string" },
+        "category": { "type": "string" },
+        "priority": { "type": "string" },
+        "status": { "type": "string" },
+        "message": { "type": "string" },
+        "adminReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subject", "priority", "status", "message", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "System, security, and admin activity log entry.",
+      "type": "object",
+      "properties": {
+        "actorEmail": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string" },
+        "target": { "type": "string" },
+        "severity": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorEmail", "action", "severity", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator access documents."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User account configuration, subscription tier, and white-label settings."
+    },
+    "/users/{userId}/channels/{channelId}": {
+      "schema": { "$ref": "#/entities/Channel" },
+      "description": "Live TV channels with individual M3U/M3U8 and backup URLs."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ChannelCategory" },
+      "description": "Live TV and VOD categories."
+    },
+    "/users/{userId}/playlists/{playlistId}": {
+      "schema": { "$ref": "#/entities/M3uPlaylist" },
+      "description": "M3U playlist imports and sync settings."
+    },
+    "/users/{userId}/vod/{vodId}": {
+      "schema": { "$ref": "#/entities/VodItem" },
+      "description": "VOD movies, TV series, documentaries, and shows."
+    },
+    "/users/{userId}/episodes/{episodeId}": {
+      "schema": { "$ref": "#/entities/EpisodeItem" },
+      "description": "TV Series season episodes."
+    },
+    "/users/{userId}/epg/{epgId}": {
+      "schema": { "$ref": "#/entities/EpgProgram" },
+      "description": "EPG schedule entries."
+    },
+    "/users/{userId}/profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Multi-profile viewer entries."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/DeviceRecord" },
+      "description": "Registered and paired devices."
+    },
+    "/users/{userId}/watch_history/{historyId}": {
+      "schema": { "$ref": "#/entities/WatchHistoryItem" },
+      "description": "Continue watching and playback progress."
+    },
+    "/users/{userId}/favorites/{favId}": {
+      "schema": { "$ref": "#/entities/FavoriteItem" },
+      "description": "Pinned and favorite channels or VOD items."
+    },
+    "/users/{userId}/servers/{serverId}": {
+      "schema": { "$ref": "#/entities/MediaServer" },
+      "description": "Multi-server streaming configuration and health telemetry."
+    },
+    "/users/{userId}/homepage_sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/HomepageSection" },
+      "description": "Dynamic Android TV homepage layout sections."
+    },
+    "/users/{userId}/packages/{packageId}": {
+      "schema": { "$ref": "#/entities/SubscriptionPackage" },
+      "description": "Subscription packages and pricing."
+    },
+    "/users/{userId}/subscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/SubscriptionRecord" },
+      "description": "Subscription payment records and invoices."
+    },
+    "/users/{userId}/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/CouponCode" },
+      "description": "Discount coupons and promotional campaigns."
+    },
+    "/users/{userId}/reseller_customers/{customerId}": {
+      "schema": { "$ref": "#/entities/ResellerCustomer" },
+      "description": "Reseller customer CRM and commissions."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Platform notifications and announcements."
+    },
+    "/users/{userId}/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Customer support tickets and admin responses."
+    },
+    "/users/{userId}/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "System, security, and admin activity logs."
+    }
+  }
+}
